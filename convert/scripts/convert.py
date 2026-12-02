@@ -400,7 +400,7 @@ class PentextXMLFile:
 		for image in images:
 			image_url = image.getAttribute("src");
 			try:
-				attachment = Upload(image_url, pentext_project=self.pentext_project)
+				attachment = Upload(image_url, pentext_project=self.pentext_project or project)
 				attachment.download()
 				image.setAttribute("src", f"../{attachment.local_path}")
 			except InvalidUploadPathException:
@@ -501,7 +501,7 @@ class FindingIssueNote:
 
 	def __init__(self, note):
 		self._note = note
-		lines = note.body.splitlines()
+		lines = note.body.splitlines() or [""]
 		first_line = lines.pop(0)
 		keyword = first_line.lower().replace(" ", "").strip().strip("#:")
 		if keyword in self.NOTE_KEYWORDS:
@@ -581,7 +581,7 @@ class Finding(ProjectIssuePentextXMLFile):
 				if note.keyword == "technicaldescription":
 					has_technical_description = True
 				self._pentext_notes.append(note)
-			if not has_technical_description and (first_note.keyword is None):
+			if not has_technical_description and (first_note is not None) and (first_note.keyword is None):
 				first_note.keyword = "technicaldescription"
 		return self._pentext_notes
 	
@@ -759,7 +759,7 @@ class Finding(ProjectIssuePentextXMLFile):
 			# remove all matching tags without slug (cleanup from prior conversion revision)
 			for other_section in self.get_dom_sections(root, "update"):
 				if (other_section.hasAttribute("id") is False) or (other_section.getAttribute("id") not in update_slugs):
-					if (other_section.previousSibling.nodeType == doc.TEXT_NODE):
+					if (other_section.previousSibling is not None) and (other_section.previousSibling.nodeType == doc.TEXT_NODE):
 						root.removeChild(other_section.previousSibling)
 					root.removeChild(other_section)
 
@@ -1132,6 +1132,7 @@ class Report(PentextXMLFile):
 	) -> None:
 		self._added_hrefs = []
 		self._doc = None
+		self.pentext_project = None
 		self.read()
 
 	@property
@@ -1249,11 +1250,13 @@ class Report(PentextXMLFile):
 
 		doc = self.doc
 		section = self.get_section(section_name)
+		if section is None:
+			raise Exception(f"Cannot add {section_name} - section not found in XML")
 		href = os.path.join("..", item.relative_path)
 		self._added_hrefs.append(href)
 
 		line_prefix = "\n"
-		if (section.firstChild.nodeType == doc.TEXT_NODE):
+		if (section.firstChild is not None) and (section.firstChild.nodeType == doc.TEXT_NODE):
 			line_prefix = section.firstChild.nodeValue
 
 		existing_include = self._get_include_by_href(section, href)
@@ -1265,11 +1268,8 @@ class Report(PentextXMLFile):
 		el.setAttribute("xmlns:xi", "http://www.w3.org/2001/XInclude")
 		el.setAttribute("href", href)
 
-		if section is None:
-			raise Exception(f"Cannot add {section_name} - section not found in XML")
-
 		_line_prefix = self.doc.createTextNode(line_prefix)
-		if (section.lastChild.nodeType == doc.TEXT_NODE):
+		if (section.lastChild is not None) and (section.lastChild.nodeType == doc.TEXT_NODE):
 			section.insertBefore(_line_prefix, section.lastChild)
 			section.insertBefore(el, section.lastChild)
 		else:
@@ -1292,7 +1292,7 @@ class Report(PentextXMLFile):
 		# get meta indent level
 		indent_level = 3
 		before_meta = meta_element.previousSibling
-		if (before_meta is None) or (before_meta.nodeType == before_meta.TEXT_NODE):
+		if (before_meta is not None) and (before_meta.nodeType == before_meta.TEXT_NODE) and before_meta.nodeValue.splitlines():
 			_indent_character = before_meta.nodeValue.splitlines().pop()
 		else:
 			_indent_character = INDENT_CHARACTER
